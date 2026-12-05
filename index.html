@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多地服务器延迟与解锁检测 - ping.199060.xyz</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: #f6f7f9; color: #222; }
+  header { background: #111827; color: #fff; padding: 28px 16px; text-align: center; }
+  header h1 { margin: 0 0 8px; font-size: 22px; }
+  header p { margin: 0; color: #9ca3af; font-size: 14px; }
+  main { max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; }
+  .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 10px 18px; font-size: 15px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #status { color: #6b7280; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 17px; }
+  .card .meta { color: #6b7280; font-size: 13px; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { padding: 6px 4px; border-bottom: 1px solid #f3f4f6; text-align: left; }
+  td:last-child, th:last-child { text-align: right; }
+  .ok { color: #059669; font-weight: 600; }
+  .bad { color: #dc2626; font-weight: 600; }
+  .err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 10px; font-size: 14px; }
+  .unlock { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; margin-top: 16px; }
+  .unlock h2 { margin-top: 0; }
+  .unlock .grid { margin-top: 12px; }
+  .pill { display: inline-block; background: #fef3c7; color: #92400e; border-radius: 999px; padding: 2px 10px; font-size: 13px; margin: 2px 4px 2px 0; }
+  .u-ok { color: #059669; font-weight: 700; }
+  .u-blocked { color: #dc2626; font-weight: 700; }
+  .u-unknown { color: #d97706; font-weight: 700; }
+  .u-detail { color: #6b7280; font-size: 12px; font-weight: 400; }
+  footer { text-align: center; color: #6b7280; font-size: 14px; padding: 24px 16px 32px; border-top: 1px solid #e5e7eb; background: #fff; }
+  footer a { color: #2563eb; }
+  footer p { margin: 6px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>多地服务器延迟与解锁检测</h1>
+  <p>免费公开检测 · 4 个节点实时拨测 · 延迟为 TCP 连接耗时（取 3 次最快）</p>
+</header>
+<main>
+  <div class="toolbar">
+    <button id="refresh">重新检测</button>
+    <span id="status">点击「重新检测」开始</span>
+  </div>
+  <div class="grid" id="nodes"></div>
+
+  <section class="unlock">
+    <h2>流媒体 / AI 解锁检测</h2>
+    <p id="unlock-status" style="color:#6b7280;font-size:14px">正在加载解锁检测结果……</p>
+    <div class="grid" id="unlock-nodes"></div>
+    <p style="color:#6b7280;font-size:13px;margin:14px 0 0">检测各节点出口 IP 能否访问该服务（可达性信号），不代表完整播放/订阅可用。✅ 可用表示可正常打开，❌ 不可用表示被地区限制或拒绝访问，⚠️ 未知表示本次无法判断（超时或人机验证）。</p>
+  </section>
+</main>
+<footer>
+  <p>开源项目：<a href="https://github.com/tony-wang1990" target="_blank" rel="noopener">GitHub @tony-wang1990</a>（检测站独立仓库筹备中）</p>
+  <p>服务器推荐：<a href="https://my.racknerd.com/aff.php?aff=22806" target="_blank" rel="noopener sponsored">RackNerd VPS（返佣链接）</a> —— 本站主服即 RackNerd 洛杉矶 $10.99/年</p>
+  <p style="color:#9ca3af;font-size:13px">延迟数据为实时拨测，仅供参考；解锁结果以各平台实际访问为准。</p>
+</footer>
+<script>
+async function loadPing(fresh) {
+  const btn = document.getElementById('refresh');
+  const status = document.getElementById('status');
+  const box = document.getElementById('nodes');
+  btn.disabled = true;
+  status.textContent = fresh ? '重新检测中，请稍候（约 7 秒）……' : '加载中……';
+  try {
+    const r = await fetch(fresh ? '/api/ping?fresh=1' : '/api/ping');
+    const data = await r.json();
+    status.textContent = '更新时间：' + new Date(data.generated_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) + '（北京时间）';
+    box.innerHTML = data.nodes.map(n => {
+      if (!n.targets || !n.targets.length) {
+        return `<div class="card"><h2>${n.node}</h2><div class="meta">${n.region} · ${n.ip}</div><div class="err">该节点拨测接口暂不可用：${n.error || '未知原因'}</div></div>`;
+      }
+      const rows = n.targets.map(t => `<tr><td>${t.name}</td><td class="${t.ok ? 'ok' : 'bad'}">${t.ok ? t.latency_ms + ' ms' : '失败'}</td></tr>`).join('');
+      return `<div class="card"><h2>${n.node}</h2><div class="meta">${n.region} · ${n.ip} · 来源：${n.source === 'local' ? '本机直测' : '节点拨测接口 :38087'}</div><table><tr><th>目标</th><th>延迟</th></tr>${rows}</table></div>`;
+    }).join('');
+  } catch (e) {
+    status.textContent = '检测失败：' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+function unlockIcon(s) {
+  if (s.status === 'ok') return '<span class="u-ok">✅ 可用</span>';
+  if (s.status === 'blocked') return '<span class="u-blocked">❌ 不可用</span>';
+  return '<span class="u-unknown">⚠️ 未知</span>';
+}
+async function loadUnlock(fresh) {
+  const status = document.getElementById('unlock-status');
+  const box = document.getElementById('unlock-nodes');
+  if (!fresh) status.textContent = '正在加载解锁检测结果……';
+  try {
+    const r = await fetch(fresh ? '/api/unlock?fresh=1' : '/api/unlock');
+    const data = await r.json();
+    status.textContent = '更新时间：' + new Date(data.generated_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) + '（北京时间）';
+    box.innerHTML = data.nodes.map(n => {
+      if (!n.services || !n.services.length) {
+        return `<div class="card"><h2>${n.node}</h2><div class="meta">${n.region} · ${n.ip || ''}</div><div class="err">该节点解锁接口暂不可用：${n.error || '未知原因'}</div></div>`;
+      }
+      const rows = n.services.map(s => `<tr><td>${s.service}</td><td>${unlockIcon(s)} <span class="u-detail">${s.detail || ''}</span></td></tr>`).join('');
+      return `<div class="card"><h2>${n.node}</h2><div class="meta">${n.region} · ${n.ip || ''} · 来源：${n.source === 'local' ? '本机直测' : '节点解锁接口 :38087'}</div><table><tr><th>服务</th><th>结果</th></tr>${rows}</table></div>`;
+    }).join('');
+  } catch (e) {
+    status.textContent = '解锁检测加载失败：' + e.message;
+  }
+}
+async function refreshAll() {
+  await Promise.all([loadPing(true), loadUnlock(true)]);
+}
+document.getElementById('refresh').addEventListener('click', refreshAll);
+loadPing(false);
+loadUnlock(false);
+</script>
+</body>
+</html>
