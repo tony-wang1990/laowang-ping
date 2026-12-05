@@ -44,7 +44,7 @@ curl -s http://127.0.0.1:38105/api/ping | head -c 600
 
 ## 底部链接
 
-- GitHub：https://github.com/tony-wang1990（检测站独立仓库筹备中）
+- GitHub：https://github.com/tony-wang1990/laowang-ping
 - RackNerd 返佣：https://my.racknerd.com/aff.php?aff=22806
 
 ## 待做
